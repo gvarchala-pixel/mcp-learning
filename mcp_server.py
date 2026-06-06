@@ -1,5 +1,6 @@
 from mcp.server.fastmcp import FastMCP
-
+from pydantic import Field
+from mcp.types import PromptMessage, TextContent
 mcp = FastMCP("DocumentMCP", log_level="ERROR")
 
 
@@ -12,11 +13,79 @@ docs = {
     "spec.txt": "These specifications define the technical requirements for the equipment.",
 }
 
-# TODO: Write a tool to read a doc
-# TODO: Write a tool to edit a doc
-# TODO: Write a resource to return all doc id's
-# TODO: Write a resource to return the contents of a particular doc
-# TODO: Write a prompt to rewrite a doc in markdown format
+
+@mcp.tool(
+    name="read_doc_contents",
+    description="Reads the contents of a document and return it as a string.",
+)
+def read_document(
+    doc_id: str = Field(description = "Id of the document to read."),
+):
+    if doc_id not in docs:
+        raise ValueError(f"Document {doc_id} not found.")
+    return docs[doc_id]
+    
+    
+
+@mcp.tool(
+    name="edit_doc",
+    description="Edits a document by replacing its contents a string in the documents contet with a new string")
+def edit_document(
+    doc_id: str = Field(description = "Id of the document that will be edited."),
+    old_String: str = Field(description = "The text to replace. Must match exactly, including whitespace"),
+    new_String: str = Field(description = "The new text to insert in place o fthe old text"),
+):
+    if doc_id not in docs:
+        raise ValueError(f"Document {doc_id} not found.")
+    docs[doc_id] = docs[doc_id].replace(old_String, new_String)
+
+
+
+
+@mcp.resource(
+    "docs://documents",
+    mime_type="application/json",
+    description="A collection of documents",
+)
+def list_docs() -> list[str]:
+    return list(docs.keys())
+
+@mcp.resource(
+    "docs://documents/{doc_id}",
+    mime_type="text/plain",
+    description="The contents of a document",
+)
+def fetch_doc(doc_id: str) -> str:
+    if doc_id not in docs:
+        raise ValueError(f"Document {doc_id} not found.")
+    return docs[doc_id]
+
+
+@mcp.prompt(
+    name="format",
+    description="Rewrites the contents of the document in markdown format",
+)
+def format_document(doc_id: str) -> list[PromptMessage]:
+    prompt = f"""
+    Your goal is to reformat a document  to be written with maerkdown syntax.
+
+    The id of the document you need to reformat is:
+    <document id>
+    {doc_id}
+    </document id>
+
+    The document content is:
+    <document content>
+    {docs[doc_id]}
+    </document content>
+
+    Add in headers, bullet points, tables, etc. as necessary. Feel free to add in extra details.
+    Use the 'edit_document' tool to edit the document. After the document has been reformatted, use the 'edit_document' tool to save the document.
+
+    """
+    return [PromptMessage(role="user", content=TextContent(type="text", text=prompt))]
+
+
 # TODO: Write a prompt to summarize a doc
 
 
